@@ -184,6 +184,27 @@
       </div>
     </div>
 
+    <div class="card" id="animCard">
+      <div class="slabel">✨ Animacja 1. slajdu
+        <label class="toggle"><input type="checkbox" id="coverAnim"><span>WŁĄCZ</span></label>
+      </div>
+      <div class="stack" id="animFields" hidden>
+        <div>
+          <label for="coverAnimStyle">Tryb animacji</label>
+          <select id="coverAnimStyle">
+            <option value="wave">🌊 Fala – okładka faluje jak materiał</option>
+            <option value="shine">✨ Połysk – okładka „oddycha”, błysk światła</option>
+            <option value="vinyl">💿 Winyl – spod okładki wysuwa się płyta</option>
+            <option value="letters">🔤 Litery – wykonawca i tytuł podskakują</option>
+            <option value="tilt">🧊 Przechył 3D – okładka obraca się w przestrzeni</option>
+          </select>
+        </div>
+        <label class="toggle"><input type="checkbox" id="coverAnimHint" checked><span>STRZAŁKI „PRZESUŃ” ›››</span></label>
+        <button class="btn btn-secondary btn-block" id="previewAnimBtn" type="button">▶ PODGLĄD ANIMACJI</button>
+        <p class="note">Do ZIP-a dochodzi plik <b>Slide_01_animacja.mp4</b> (6 s, pętla, 1080×1350) – na Instagramie wstaw go jako pierwszy zamiast Slide_01.jpg. Film zaczyna się i kończy klasycznym slajdem, więc miniatura w siatce profilu wygląda jak dotąd. Instagram nie odtwarza GIF-ów, dlatego MP4. Tylko karuzele 4:5 w trybie albumu.</p>
+      </div>
+    </div>
+
     <div class="card">
       <div class="slabel">⚡ Wsad Danych (JSON)</div>
       <button class="btn btn-secondary btn-block" id="toggleJsonBtn" type="button">📄 Wczytaj treść z JSON</button>

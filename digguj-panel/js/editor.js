@@ -64,6 +64,7 @@ function writeFields(values) {
   }
   updateRangeLabels();
   applyCtaUI();
+  applyAnimUI();
 }
 
 function updateRangeLabels() {
@@ -133,15 +134,16 @@ function renderNow() {
   const container = $('canvasContainer');
   const count = R.countCanvases(cfg, slides);
   const withCta = R.hasCtaSlide(cfg, slides);
-  const key = `${cfg.postMode}:${count}:${withCta}`;
+  const withAnim = R.hasCoverAnimation(cfg);
+  const key = `${cfg.postMode}:${count}:${withCta}:${withAnim}`;
   if (container.dataset.key !== key) {
-    buildCanvases(container, cfg.postMode, count, withCta);
+    buildCanvases(container, cfg.postMode, count, withCta, withAnim);
     container.dataset.key = key;
   }
   if (count > 0) R.renderPreview(previewCanvases(), cfg, assets, slides, 2);
 }
 
-function buildCanvases(container, mode, count, withCta) {
+function buildCanvases(container, mode, count, withCta, withAnim) {
   container.innerHTML = '';
   if (count === 0) {
     container.innerHTML = '<p class="empty-preview">Uzupełnij chociaż jeden slajd (zdjęcie lub tekst), aby wygenerować podgląd.</p>';
@@ -152,7 +154,8 @@ function buildCanvases(container, mode, count, withCta) {
     wrapper.className = 'canvas-wrapper';
     const label = document.createElement('div');
     label.className = 'canvas-label';
-    label.textContent = mode === 'calendar' ? '1 / 1 (Kalendarium)' : `${i + 1} / ${count}${withCta && i === count - 1 ? ' · CTA' : ''}`;
+    label.textContent = mode === 'calendar' ? '1 / 1 (Kalendarium)'
+      : `${i + 1} / ${count}${withCta && i === count - 1 ? ' · CTA' : ''}${withAnim && i === 0 ? ' · ✨ ANIMACJA' : ''}`;
     const canvas = document.createElement('canvas');
     attachCanvasInteractions(canvas, i);
     wrapper.append(canvas, label);
@@ -216,6 +219,10 @@ function applyCtaUI() {
   $('ctaFields').hidden = !$('ctaEnabled').checked;
 }
 
+function applyAnimUI() {
+  $('animFields').hidden = !$('coverAnim').checked;
+}
+
 function applyModeUI() {
   const mode = getRadio('postMode');
   $('albumDataCard').hidden = mode !== 'album';
@@ -235,6 +242,8 @@ function applyFormatUI() {
   $('videoSettings').hidden = format !== 'video';
   // Slajd CTA dotyczy tylko karuzel (nie rolek, wideo i kalendarium)
   $('ctaCard').hidden = mode === 'calendar' || format !== 'carousel';
+  // Animowany 1. slajd – tylko okładka albumu w karuzeli
+  $('animCard').hidden = mode !== 'album' || format !== 'carousel';
   let label = '⬇ POBIERZ KARUZELĘ (.ZIP)';
   if (format === 'video') label = '⬇ POBIERZ WIDEO (.ZIP)';
   else if (mode === 'calendar') label = '⬇ POBIERZ GRAFIKĘ (.JPG)';
@@ -624,13 +633,21 @@ async function handleDownload() {
     if (cfg.postMode === 'calendar') {
       downloadBlob(await canvasToBlob(canvases[0]), `Kalendarium_${safeFilename(cfg.calDate, 'grafika')}.jpg`);
     } else {
-      await exportCarouselZip(canvases, caption, `${safeFilename(currentTitle(), 'Trivia_Carousel')}.zip`);
+      // MP4 z animacją trafia do ZIP-a tylko wtedy, gdy animacja jest włączona
+      const withAnim = R.hasCoverAnimation(cfg);
+      if (withAnim) $('videoOverlay').hidden = false;
+      await exportCarouselZip(canvases, caption, `${safeFilename(currentTitle(), 'Trivia_Carousel')}.zip`, {
+        coverAnimation: withAnim ? { cfg, assets } : null,
+        onProgress: (msg) => { $('videoProgressText').textContent = msg; },
+      });
     }
   } catch (err) {
     alert(`Błąd pobierania: ${err.message}`);
   } finally {
     btn.disabled = false;
     btn.textContent = original;
+    $('videoOverlay').hidden = true;
+    $('videoProgressText').textContent = 'Generowanie wideo (0%)';
   }
 }
 
@@ -645,6 +662,7 @@ function bindEvents() {
     if (t.id === 'calAccent' || t.id === 'colSlideArtist') $('calAccent').value = $('colSlideArtist').value;
     if (t.type === 'range') updateRangeLabels();
     if (t.id === 'ctaEnabled') applyCtaUI();
+    if (t.id === 'coverAnim') applyAnimUI();
     if (t.id === 'instaCaption') updateCaptionCounter();
     if (FIELDS.includes(t.id) || t.id === 'calAccent') scheduleRender();
     updateTitlePlaceholder();
@@ -715,6 +733,12 @@ function bindEvents() {
     } catch (err) {
       alert(err.message);
     }
+  });
+
+  $('previewAnimBtn').addEventListener('click', () => {
+    if (renderQueued) renderNow();
+    videoPreview.startCoverAnimation({ cfg: readCfg(), assets });
+    openModal('videoPreviewModal');
   });
 
   $('dlBtn').addEventListener('click', handleDownload);

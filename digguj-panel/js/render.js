@@ -36,6 +36,10 @@ export const DEFAULTS = {
   ctaTitle: 'UDOSTĘPNIJ I ZREPOSTUJ',
   ctaText: 'Każde udostępnienie pomaga nam dotrzeć do kolejnych fanów muzyki. Dzięki, że jesteś z nami!',
   ctaHandle: '',
+  // Animowany 1. slajd (MP4 dodawany do ZIP-a karuzeli) – domyślnie wyłączony
+  coverAnim: '0',
+  coverAnimStyle: 'wave',
+  coverAnimHint: '1',
 };
 
 /** Pola CTA – można je zapisać jako domyślne dla nowych postów. */
@@ -544,28 +548,37 @@ export function drawCoverSlide(canvas, cfg, assets, format, isReelCoverForGrid =
   }
 
   if (!hideLogo) drawLogosTopRight(ctx, assets, format, offsetY, 1);
+  drawCoverTexts(ctx, cfg, coverY + coverSize + 85, true);
+}
 
+/**
+ * Wykonawca, tytuł oraz rok i wytwórnia pod okładką.
+ * shadow=false – sam kształt tekstu (maska do efektów animacji);
+ * letterDy(i) – przesunięcie pionowe i-tej litery wykonawcy+tytułu (animacja „Litery”).
+ */
+function drawCoverTexts(ctx, cfg, startY, shadow, letterDy = null) {
   const artist = (cfg.albumArtist || '').trim();
   const title = (cfg.albumTitle || '').trim();
   const year = (cfg.albumYear || '').trim();
   const label = (cfg.albumLabel || '').trim();
   const maxW = W - 120;
 
-  let textY = coverY + coverSize + 85;
+  let textY = startY;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.5)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 4;
+  if (shadow) { ctx.shadowColor = 'rgba(0, 0, 0, 0.5)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 4; }
+  const counter = { n: 0 };
 
   if (artist) {
     ctx.fillStyle = cfg.colArtist;
     const { size, lines } = fitLines(ctx, artist.toUpperCase(), 800, int(cfg.szArtist, 42), 20, 2, maxW);
-    lines.forEach((line) => { ctx.fillText(line, W / 2, textY); textY += size * 1.2; });
+    lines.forEach((line) => { fillLetters(ctx, line, textY, counter, letterDy); textY += size * 1.2; });
     textY += 15;
   }
   if (title) {
     ctx.fillStyle = cfg.colTitle;
     const { size, lines } = fitLines(ctx, title.toUpperCase(), 900, int(cfg.szTitle, 90), 28, 4, maxW);
-    lines.forEach((line) => { ctx.fillText(line, W / 2, textY); textY += size * 1.1; });
+    lines.forEach((line) => { fillLetters(ctx, line, textY, counter, letterDy); textY += size * 1.1; });
     textY += 25;
   }
   const yearAndLabel = year && label ? `${year}  •  ${label.toUpperCase()}` : (year || label.toUpperCase());
@@ -575,6 +588,28 @@ export function drawCoverSlide(canvas, cfg, assets, format, isReelCoverForGrid =
     lines.forEach((line) => { ctx.fillText(line, W / 2, textY); textY += size * 1.5; });
   }
   ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+}
+
+/** Linia wyśrodkowana; litery z niezerowym przesunięciem rysowane osobno, reszta w ciągłych fragmentach (z kerningiem). */
+function fillLetters(ctx, line, y, counter, letterDy) {
+  const chars = [...line];
+  const offsets = letterDy ? chars.map((_, i) => letterDy(counter.n + i)) : null;
+  counter.n += chars.length;
+  if (!offsets || offsets.every((d) => d === 0)) { ctx.fillText(line, W / 2, y); return; }
+  const startX = W / 2 - ctx.measureText(line).width / 2;
+  ctx.textAlign = 'left';
+  for (let i = 0; i < chars.length;) {
+    let j = i + 1;
+    if (offsets[i] === 0) while (j < chars.length && offsets[j] === 0) j++;
+    ctx.fillText(chars.slice(i, j).join(''), startX + ctx.measureText(chars.slice(0, i).join('')).width, y + offsets[i]);
+    i = j;
+  }
+  ctx.textAlign = 'center';
+}
+
+/** Liczba liter wykonawcy i tytułu (do rozłożenia animacji „Litery” w czasie). */
+function coverLetterCount(cfg) {
+  return [...(cfg.albumArtist || '').trim()].length + [...(cfg.albumTitle || '').trim()].length;
 }
 
 // ─────────────────────────────── SLAJD Z CIEKAWOSTKĄ ───────────────────────────────
@@ -1093,4 +1128,305 @@ export function renderVideoFrame(ctx, Wpx, Hpx, slideA, slideB, cfg, assets, sta
   ctx.restore();
 
   if (cfg.postMode !== 'calendar') drawLogosTopRight(ctx, assets, 'video', 0, timerProgress);
+}
+
+// ─────────────────────────────── ANIMOWANY 1. SLAJD (MP4) ───────────────────────────────
+// Opcjonalny dodatek do karuzeli albumu: 6-sekundowa pętla 1080×1350 w jednym z 5 trybów.
+// Każdy tryb zaczyna się i kończy dokładnie na klasycznym slajdzie – ta klatka trafia do siatki
+// profilu, więc miniatura się nie zmienia, a pętla jest niewidoczna.
+export const COVER_ANIM = { fps: 30, seconds: 6, width: W, height: 1350 };
+
+export const COVER_ANIM_STYLES = {
+  wave: 'Fala – okładka faluje jak materiał, potem błysk',
+  shine: 'Połysk – okładka „oddycha”, błysk po kopercie i tytule',
+  vinyl: 'Winyl – spod okładki wysuwa się kręcąca płyta',
+  letters: 'Litery – wykonawca i tytuł podskakują falą',
+  tilt: 'Przechył 3D – okładka obraca się w przestrzeni',
+};
+
+export const hasCoverAnimation = (cfg) => cfg.postMode === 'album' && cfg.postFormat === 'carousel' && cfg.coverAnim === '1';
+
+const segment = (f, from, to) => Math.min(1, Math.max(0, (f - from) / (to - from)));
+const smooth = (p) => p * p * (3 - 2 * p);
+
+/** Przygotowuje warstwy raz; zwraca { frames, fps, width, height, render(ctx, frame) } do podglądu i eksportu MP4. */
+export function buildCoverAnimation(cfg, assets) {
+  const { fps, seconds, height: H } = COVER_ANIM;
+  const frames = fps * seconds;
+  const style = COVER_ANIM_STYLES[cfg.coverAnimStyle] ? cfg.coverAnimStyle : 'wave';
+  const hint = cfg.coverAnimHint !== '0';
+  const size = 660;
+  const coverX = (W - size) / 2;
+  const coverY = 190;
+  const textStartY = coverY + size + 85;
+  const textTop = coverY + size + 40;
+  const img = assets.coverImg;
+
+  // Klatka spoczynkowa = dokładnie klasyczny slajd
+  const classic = document.createElement('canvas');
+  drawCoverSlide(classic, cfg, assets, 'carousel', false, 1, false);
+
+  // Tło + cień okładki (sam cień, bez prostokąta) + logo
+  const base = document.createElement('canvas');
+  const bctx = prepareCanvas(base, H, 1);
+  drawBlurredBackground(bctx, img, H, cfg);
+  let art = null;
+  if (img) {
+    bctx.save();
+    bctx.shadowColor = 'rgba(0,0,0,0.6)'; bctx.shadowBlur = 60; bctx.shadowOffsetX = 10000; bctx.shadowOffsetY = 20;
+    bctx.fillStyle = '#000000';
+    bctx.fillRect(coverX - 10000, coverY, size, size);
+    bctx.restore();
+    // Okładka w 2× rozdzielczości – przekształcenia są tak samo ostre jak klasyczny slajd
+    art = document.createElement('canvas');
+    art.width = art.height = size * 2;
+    const actx = art.getContext('2d');
+    actx.imageSmoothingQuality = 'high';
+    actx.scale(2, 2);
+    drawImageProp(actx, img, 0, 0, size, size);
+  }
+  drawLogosTopRight(bctx, assets, 'carousel', 0, 1);
+
+  const texts = document.createElement('canvas');
+  drawCoverTexts(prepareCanvas(texts, H, 1), cfg, textStartY, true);
+  const textMask = document.createElement('canvas');
+  drawCoverTexts(prepareCanvas(textMask, H, 1), cfg, textStartY, false);
+  const work = document.createElement('canvas');
+  work.width = W; work.height = H;
+  const wctx = work.getContext('2d');
+
+  const rectPath = new Path2D();
+  rectPath.rect(coverX, coverY, size, size);
+
+  // ── Wspólne elementy ──
+  /** Okładka bez przekształceń – identycznie jak na klasycznym slajdzie. */
+  function coverStill(ctx) {
+    if (!img) return;
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(coverX, coverY, size, size);
+    drawImageProp(ctx, img, coverX, coverY, size, size);
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1;
+    ctx.strokeRect(coverX, coverY, size, size);
+  }
+
+  /** Ukośny błysk światła po okładce (p: 0→1 przejście), przycięty do kształtu okładki. */
+  function coverSheen(ctx, p, outline = rectPath, strength = 0.32) {
+    if (!img || p <= 0 || p >= 1) return;
+    const c = -0.35 + 1.7 * smooth(p);
+    const g = ctx.createLinearGradient(coverX, coverY, coverX + size, coverY + size);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    for (const [o, a] of [[-0.16, 0], [-0.05, 0.7], [0, 1], [0.05, 0.7], [0.16, 0]]) {
+      if (c + o > 0 && c + o < 1) g.addColorStop(c + o, `rgba(255,255,255,${a * strength})`);
+    }
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.save();
+    ctx.clip(outline);
+    ctx.fillStyle = g;
+    ctx.fillRect(coverX - 60, coverY - 60, size + 120, size + 120);
+    ctx.restore();
+  }
+
+  /** Błysk przechodzący przez wykonawcę i tytuł. */
+  function textGlint(ctx, p) {
+    if (p <= 0 || p >= 1) return;
+    const cx = -300 + (W + 600) * smooth(p);
+    wctx.globalCompositeOperation = 'source-over';
+    wctx.clearRect(0, 0, W, H);
+    wctx.drawImage(textMask, 0, 0);
+    wctx.globalCompositeOperation = 'source-atop';
+    const g = wctx.createLinearGradient(cx - 160, textTop, cx + 160, H);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(0.5, 'rgba(255,255,255,0.75)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    wctx.fillStyle = g;
+    wctx.fillRect(0, textTop, W, H - textTop);
+    ctx.drawImage(work, 0, 0);
+  }
+
+  /** Strzałki „przesuń” przy prawej krawędzi (opcjonalne). */
+  function swipeHint(ctx, p) {
+    if (!hint || p <= 0 || p >= 1) return;
+    const fade = Math.sin(Math.PI * p);
+    const cy = coverY + size / 2;
+    ctx.save();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = 5;
+    ctx.strokeStyle = cfg.colArtist || '#f0e040';
+    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 12;
+    for (let i = 0; i < 3; i++) {
+      const pulse = Math.max(0, Math.sin(2 * Math.PI * (p * 2.2) - i * 0.9));
+      ctx.globalAlpha = fade * (0.25 + 0.75 * pulse);
+      const x = 922 + i * 30 + 6 * smooth(p);
+      ctx.beginPath();
+      ctx.moveTo(x - 9, cy - 18); ctx.lineTo(x + 9, cy); ctx.lineTo(x - 9, cy + 18);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /** Okładka z paskami pionowymi: column(x) → { x, y, h, shade } dla krawędzi każdego paska. */
+  function coverColumns(ctx, column, sheenP, sheenStrength = 0.32) {
+    const STRIP = 3;
+    const cols = [];
+    for (let u = 0; u < size; u += STRIP) cols.push(column(u));
+    cols.push(column(size));
+    const outline = new Path2D();
+    cols.forEach((c, i) => (i ? outline.lineTo(c.x, c.y) : outline.moveTo(c.x, c.y)));
+    for (let i = cols.length - 1; i >= 0; i--) outline.lineTo(cols[i].x, cols[i].y + cols[i].h);
+    outline.closePath();
+    ctx.fillStyle = '#000000';
+    ctx.fill(outline);
+    for (let i = 0; i < cols.length - 1; i++) {
+      const a = cols[i];
+      const u = i * STRIP;
+      const su = Math.min(STRIP, size - u);
+      const w = cols[i + 1].x - a.x;
+      const overlap = i < cols.length - 2 ? 0.6 : 0; // bez szczelin między paskami
+      ctx.drawImage(art, u * 2, 0, su * 2, size * 2, a.x, a.y, w + overlap, a.h);
+      if (Math.abs(a.shade) > 0.02) {
+        ctx.fillStyle = a.shade > 0 ? `rgba(255,255,255,${0.1 * a.shade})` : `rgba(0,0,0,${0.16 * -a.shade})`;
+        ctx.fillRect(a.x, a.y, w + overlap, a.h);
+      }
+    }
+    coverSheen(ctx, sheenP, outline, sheenStrength);
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1;
+    ctx.stroke(outline);
+  }
+
+  // ── Tryby ──
+  const STYLES = {
+    // Fala: lewa krawędź prawie nieruchoma, fala narasta w prawo i wygasa; potem błyski
+    wave(ctx, f) {
+      const wp = segment(f, 15, 105);
+      const env = Math.sin(Math.PI * wp) ** 2;
+      const sheenP = segment(f, 70, 118);
+      if (img && env > 0.001) {
+        const phase = 2 * Math.PI * 2 * wp;
+        coverColumns(ctx, (u) => {
+          const k = env * (0.3 + 0.7 * (u / size));
+          const a = (2 * Math.PI * u) / 480 - phase;
+          return { x: coverX + u, y: coverY + 16 * k * Math.sin(a), h: size, shade: k * Math.cos(a) };
+        }, sheenP);
+      } else {
+        coverStill(ctx);
+        coverSheen(ctx, sheenP);
+      }
+      ctx.drawImage(texts, 0, 0);
+      textGlint(ctx, segment(f, 108, 140));
+      swipeHint(ctx, segment(f, 128, 172));
+    },
+
+    // Połysk: delikatny zoom wewnątrz ramki („oddychanie”) + błysk po okładce i tytule
+    shine(ctx, f) {
+      const zp = segment(f, 15, 165);
+      const z = 1 + 0.06 * Math.sin(Math.PI * zp) ** 2;
+      if (img && z > 1.0005) {
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(coverX, coverY, size, size);
+        ctx.save();
+        ctx.clip(rectPath);
+        const s2 = size * z;
+        ctx.drawImage(art, coverX - (s2 - size) / 2, coverY - (s2 - size) / 2 - 8 * (z - 1) / 0.06, s2, s2);
+        ctx.restore();
+        ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1;
+        ctx.strokeRect(coverX, coverY, size, size);
+      } else coverStill(ctx);
+      coverSheen(ctx, segment(f, 40, 92), rectPath, 0.36);
+      ctx.drawImage(texts, 0, 0);
+      textGlint(ctx, segment(f, 96, 130));
+      swipeHint(ctx, segment(f, 128, 172));
+    },
+
+    // Winyl: płyta wysuwa się zza okładki w prawo, kręci (33⅓ obr./min) i chowa
+    vinyl(ctx, f) {
+      const out = smooth(segment(f, 15, 55)) * (1 - smooth(segment(f, 100, 135)));
+      if (img && out > 0.001) {
+        const r = 300;
+        const cx = coverX + size / 2 + 320 * out;
+        const cy = coverY + size / 2;
+        const angle = 2 * Math.PI * 0.55 * ((f - 15) / fps);
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 12;
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+        g.addColorStop(0, '#1c1c1c'); g.addColorStop(1, '#060606');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,255,255,0.05)'; ctx.lineWidth = 1;
+        for (let rr = 118; rr < r - 8; rr += 7) { ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.stroke(); }
+        // Odbicie światła (nieruchome – kręci się płyta, nie lampa)
+        if (ctx.createConicGradient) {
+          const cg = ctx.createConicGradient(-Math.PI / 4, cx, cy);
+          cg.addColorStop(0, 'rgba(255,255,255,0)'); cg.addColorStop(0.06, 'rgba(255,255,255,0.10)'); cg.addColorStop(0.12, 'rgba(255,255,255,0)');
+          cg.addColorStop(0.5, 'rgba(255,255,255,0)'); cg.addColorStop(0.56, 'rgba(255,255,255,0.10)'); cg.addColorStop(0.62, 'rgba(255,255,255,0)');
+          cg.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = cg;
+          ctx.beginPath(); ctx.arc(cx, cy, r - 4, 0, Math.PI * 2); ctx.arc(cx, cy, 106, 0, Math.PI * 2, true); ctx.fill();
+        }
+        // Naklejka z okładką – obraca się razem z płytą
+        ctx.translate(cx, cy);
+        ctx.rotate(angle);
+        ctx.beginPath(); ctx.arc(0, 0, 100, 0, Math.PI * 2); ctx.clip();
+        ctx.drawImage(art, -100, -100, 200, 200);
+        ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(-100, -100, 200, 200);
+        ctx.fillStyle = '#0a0a0a';
+        ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+      coverStill(ctx);
+      ctx.drawImage(texts, 0, 0);
+      textGlint(ctx, segment(f, 60, 95));
+      swipeHint(ctx, segment(f, 135, 172));
+    },
+
+    // Litery: fala podskoków przechodzi przez wykonawcę i tytuł; potem błysk po okładce
+    letters(ctx, f) {
+      coverStill(ctx);
+      coverSheen(ctx, segment(f, 105, 150));
+      const n = Math.max(1, coverLetterCount(cfg));
+      const t = segment(f, 15, 105);
+      const jump = 0.28; // część czasu, przez którą skacze jedna litera
+      const stagger = (1 - jump) / Math.max(1, n - 1);
+      const dy = (i) => {
+        const q = (t - i * stagger) / jump;
+        return q > 0 && q < 1 ? -Math.round(18 * Math.sin(Math.PI * q) * 10) / 10 : 0;
+      };
+      if (t > 0 && t < 1) drawCoverTexts(ctx, cfg, textStartY, true, dy);
+      else ctx.drawImage(texts, 0, 0);
+      swipeHint(ctx, segment(f, 128, 172));
+    },
+
+    // Przechył 3D: obrót wokół osi pionowej w prawo i w lewo, z perspektywą i odbiciem światła
+    tilt(ctx, f) {
+      const tp = segment(f, 15, 128);
+      const theta = 0.2 * Math.sin(2 * Math.PI * tp) * Math.sin(Math.PI * tp);
+      if (img && Math.abs(theta) > 0.0005) {
+        const D = 1500;
+        const cxm = coverX + size / 2;
+        const cym = coverY + size / 2;
+        const light = -Math.sin(theta) / Math.sin(0.2);
+        coverColumns(ctx, (u) => {
+          const lu = u - size / 2;
+          const z = lu * Math.sin(theta);
+          const k = D / (D + z);
+          const h = size * k;
+          // Cała okładka jaśnieje lub ciemnieje z kątem, bliższa krawędź trochę mocniej
+          return { x: cxm + lu * Math.cos(theta) * k, y: cym - h / 2, h, shade: 0.8 * light * (0.6 + 0.4 * (lu / (size / 2)) * Math.sign(theta)) };
+        }, 0.5 + 0.45 * Math.sin(theta) / 0.2, 0.32 * Math.min(1, Math.abs(theta) / 0.12));
+      } else coverStill(ctx);
+      ctx.drawImage(texts, 0, 0);
+      textGlint(ctx, segment(f, 122, 152));
+      swipeHint(ctx, segment(f, 128, 172));
+    },
+  };
+
+  function render(ctx, frame) {
+    const f = ((frame % frames) + frames) % frames;
+    // Pierwsze 0,5 s i końcówka: klasyczny slajd (miniatura w siatce + płynna pętla)
+    if (f < 15 || f >= 172) { ctx.drawImage(classic, 0, 0); return; }
+    ctx.drawImage(base, 0, 0);
+    STYLES[style](ctx, f);
+  }
+
+  return { frames, fps, width: W, height: H, render };
 }

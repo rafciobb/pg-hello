@@ -57,6 +57,7 @@ Pierwsze uruchomienie trwa kilka minut (pobieranie obrazów). Gdy w terminalu po
 - [ ] **Slajd CTA** na końcu: przełączanie 3 stylów, edycja tekstów, pole „@profil”, wyłączenie przełącznikiem
 - [ ] 💾 Ustaw jako domyślne → nowy post ma te same ustawienia CTA; ↺ Przywróć domyślne
 - [ ] ⬇ Pobierz karuzelę (.ZIP) – slajdy (z CTA) + `opis_posta.txt`
+- [ ] **✨ Animacja 1. slajdu**: włącz, przełącz 5 trybów, ▶ Podgląd animacji, strzałki on/off; ZIP zawiera dodatkowo `Slide_01_animacja.mp4` – bez włączonej animacji ZIP jest bez MP4
 
 ### Edytor – rolka, wideo, kalendarium
 - [ ] Rolka 9:16 – podgląd w pionie, **bez** slajdu CTA
