@@ -3,7 +3,20 @@ import {
   $, fromLocalInput, hideBrokenImages, openModal, setupModals, toast, toLocalInput,
 } from './ui.js';
 import * as R from './render.js';
-import { VideoPreview, canvasToBlob, downloadBlob, exportCarouselZip, exportVideoZip, safeFilename } from './export.js';
+import * as E from './export.js';
+
+// Moduły się załadowały – bezpiecznik z boot-check.js nie jest już potrzebny
+window.__diggujEditorLoaded = true;
+
+const { VideoPreview, canvasToBlob, downloadBlob, exportCarouselZip, exportVideoZip, safeFilename } = E;
+
+/** Wersja plików panelu – przy niepełnej aktualizacji przez FTP edytor powie, który plik jest stary. */
+const BUILD = 7;
+function staleFiles() {
+  const html = Number(document.querySelector('meta[name="digguj-build"]')?.content);
+  return [['js/render.js', R.BUILD], ['js/export.js', E.BUILD], ['pages/editor.html', html]]
+    .filter(([, v]) => v !== BUILD).map(([f]) => f);
+}
 
 // Pola formularza zapisywane w posts.data (id elementu = klucz w danych = klucz w cfg renderera)
 const FIELDS = Object.keys(R.DEFAULTS).filter((k) => k !== 'postMode' && k !== 'postFormat');
@@ -775,6 +788,12 @@ function bindEvents() {
 
 // ─────────────────────────────── Start ───────────────────────────────
 async function init() {
+  const stale = staleFiles();
+  if (stale.length) {
+    $('canvasContainer').innerHTML = `<p class="empty-preview">⚠️ Na serwerze są stare wersje plików: <b>${stale.join(', ')}</b>.<br>`
+      + 'Wgraj je ponownie z ostatniej paczki (wybierz „Nadpisz”) i odśwież stronę (Ctrl+F5). Twoje posty są bezpieczne w bazie danych.</p>';
+    return;
+  }
   if (!Number.isInteger(postId) || postId <= 0) {
     location.replace('./');
     return;

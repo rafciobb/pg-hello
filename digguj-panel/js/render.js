@@ -4,6 +4,9 @@
 //   assets – { coverImg, logoImg, diggujImg } (obiekty Image albo null),
 //   slide  – { text, imgObj, panX, panY }.
 
+/** Wersja plików panelu (musi się zgadzać z js/editor.js, js/export.js i pages/editor.html). */
+export const BUILD = 7;
+
 export const W = 1080;
 
 export const DEFAULTS = {

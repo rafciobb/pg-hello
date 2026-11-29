@@ -2,6 +2,9 @@
 // JSZip i Mp4Muxer są ładowane jako zwykłe skrypty (vendor/...) i dostępne globalnie.
 import { buildCoverAnimation, buildVideoSlides, drawReelGridCover, frameState, renderVideoFrame, videoTiming } from './render.js';
 
+/** Wersja plików panelu (musi się zgadzać z js/editor.js, js/render.js i pages/editor.html). */
+export const BUILD = 7;
+
 const VIDEO_W = 1080;
 const VIDEO_H = 1920;
 
