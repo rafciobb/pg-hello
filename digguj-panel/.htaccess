@@ -37,8 +37,14 @@ AddType text/javascript .js
 
 <IfModule mod_expires.c>
   ExpiresActive On
-  ExpiresByType text/css "access plus 1 hour"
-  ExpiresByType text/javascript "access plus 1 hour"
   ExpiresByType font/woff2 "access plus 30 days"
   ExpiresByType image/png "access plus 1 day"
+</IfModule>
+
+# Skrypty i style: przeglądarka zawsze pyta serwer, czy plik się zmienił (po wgraniu
+# aktualizacji przez FTP panel od razu działa w nowej wersji – bez czekania na wygaśnięcie cache)
+<IfModule mod_headers.c>
+  <FilesMatch "\.(js|css)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
 </IfModule>
