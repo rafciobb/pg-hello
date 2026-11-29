@@ -622,10 +622,22 @@ export function drawSlide(canvas, cfg, assets, slide, format, isReelCoverForGrid
         testFontSize -= 1;
       }
     }
-    const headerFontSize = Math.max(10, Math.floor(int(cfg.szSlideHeader, 106) * (testFontSize / baseRefSize)));
+    let headerFontSize = Math.max(10, Math.floor(int(cfg.szSlideHeader, 106) * (testFontSize / baseRefSize)));
+
+    // Większy suwak: nagłówek rośnie, dopóki mieści się między lewym marginesem a logo
+    // (i nad zdjęciem); gdy wyśrodkowany już się nie mieści – przesuwa się w lewo.
+    const imgTop = isReelCoverForGrid ? 210 + offsetY : (tall ? 420 : 210);
+    const maxByHeight = Math.floor((2 * (imgTop - 15 - headerBaseY)) / 0.75);
+    const logos = logoElements(assets);
+    const logoTop = 35 + offsetY;
+    const logoBottom = logoTop + Math.max(0, ...logos.map((e) => e.h));
+    const logoLeft = W - 35 - logos.reduce((sum, el, idx) => sum + el.w + (idx ? 20 : 0), 0);
+    const rightLimitFor = (size) => (logos.length && headerBaseY - size * 0.375 < logoBottom && headerBaseY + size * 0.375 > logoTop ? logoLeft - 30 : W - margin);
+    headerFontSize = Math.min(headerFontSize, maxByHeight);
+    while (headerFontSize > 10 && measureHeader(ctx, headerFontSize, textArtist, textTitle, separator).totalW > rightLimitFor(headerFontSize) - margin) headerFontSize--;
     const { wArtist, wSep, totalW } = measureHeader(ctx, headerFontSize, textArtist, textTitle, separator);
 
-    let currentX = (W - totalW) / 2;
+    let currentX = Math.max(margin, Math.min((W - totalW) / 2, rightLimitFor(headerFontSize) - totalW));
     ctx.textAlign = 'left';
     if (artist) {
       ctx.fillStyle = cfg.colSlideArtist;
