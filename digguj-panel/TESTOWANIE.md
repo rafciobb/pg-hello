@@ -52,6 +52,7 @@ Pierwsze uruchomienie trwa kilka minut (pobieranie obrazów). Gdy w terminalu po
 - [ ] Dodanie kilku slajdów ze zdjęciami i tekstem, zmiana kolejności ↑ ↓, usunięcie zdjęcia ze slajdu
 - [ ] Przeciąganie zdjęcia na podglądzie (kadrowanie)
 - [ ] Suwaki blur / przyciemnienie / rozmiary / kolory
+- [ ] Układ wykonawcy i tytułu na slajdach: „Jedno pod drugim” (domyślnie w nowych postach) / „W jednej linii”; stare posty otwierają się w jednej linii
 - [ ] Kliknięcie slajdu → powiększenie, strzałki ← → przełączają, Esc zamyka
 - [ ] Status „✓ Zapisano” po każdej zmianie; odświeżenie strony (F5) – wszystko zostaje
 - [ ] **Slajd CTA** na końcu: przełączanie 3 stylów, edycja tekstów, pole „@profil”, wyłączenie przełącznikiem

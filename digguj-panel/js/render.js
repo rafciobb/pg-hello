@@ -5,7 +5,7 @@
 //   slide  – { text, imgObj, panX, panY }.
 
 /** Wersja plików panelu (musi się zgadzać z js/editor.js, js/export.js i pages/editor.html). */
-export const BUILD = 7;
+export const BUILD = 8;
 
 export const W = 1080;
 
@@ -39,6 +39,8 @@ export const DEFAULTS = {
   ctaTitle: 'UDOSTĘPNIJ I ZREPOSTUJ',
   ctaText: 'Każde udostępnienie pomaga nam dotrzeć do kolejnych fanów muzyki. Dzięki, że jesteś z nami!',
   ctaHandle: '',
+  // Nagłówek slajdów: 'stacked' – wykonawca nad tytułem, 'inline' – w jednej linii z kropką
+  slideHeaderLayout: 'stacked',
   // Animowany 1. slajd (MP4 dodawany do ZIP-a karuzeli) – domyślnie wyłączony
   coverAnim: '0',
   coverAnimStyle: 'wave',
@@ -625,6 +627,48 @@ function measureHeader(ctx, size, textArtist, textTitle, separator) {
   return { wArtist, wTitle, wSep, totalW: wArtist + wSep + wTitle };
 }
 
+/** Wielkość nagłówka „jedno pod drugim” względem suwaka (domyślne 106 → ok. 42 px). */
+const STACKED_HEADER_RATIO = 0.4;
+
+/**
+ * Nagłówek „jedno pod drugim”: wykonawca (kolor akcentu) nad tytułem, ta sama wielkość.
+ * Rozmiar z suwaka, ograniczony miejscem nad zdjęciem i szerokością do logo; gdy blok
+ * wyśrodkowany się nie mieści, przesuwa się w lewo (jak nagłówek w jednej linii).
+ */
+function drawStackedHeader(ctx, cfg, assets, { headerBaseY, imgTop, offsetY }) {
+  const margin = 50;
+  const textArtist = cfg.albumArtist.trim().toUpperCase();
+  const textTitle = cfg.albumTitle.trim().toUpperCase();
+  const logos = logoElements(assets);
+  const logoTop = 35 + offsetY;
+  const logoBottom = logoTop + Math.max(0, ...logos.map((e) => e.h));
+  const logoLeft = W - 35 - logos.reduce((sum, el, idx) => sum + el.w + (idx ? 20 : 0), 0);
+  const pitch = (size) => size * 1.2;
+  const top = (size) => headerBaseY - pitch(size) / 2 - size * 0.4;
+  const bottom = (size) => headerBaseY + pitch(size) / 2 + size * 0.4;
+  const rightLimit = (size) => (logos.length && top(size) < logoBottom && bottom(size) > logoTop ? logoLeft - 30 : W - margin);
+  const blockWidth = (size) => {
+    ctx.font = `800 ${size}px "Montserrat"`;
+    const wa = ctx.measureText(textArtist).width;
+    ctx.font = `600 ${size}px "Montserrat"`;
+    return Math.max(wa, ctx.measureText(textTitle).width);
+  };
+
+  let size = Math.max(10, Math.round(int(cfg.szSlideHeader, 106) * STACKED_HEADER_RATIO));
+  while (size > 10 && (bottom(size) > imgTop - 15 || top(size) < 20 + offsetY || blockWidth(size) > rightLimit(size) - margin)) size--;
+  const bw = blockWidth(size);
+  const cx = Math.max(margin + bw / 2, Math.min(W / 2, rightLimit(size) - bw / 2));
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = cfg.colSlideArtist;
+  ctx.font = `800 ${size}px "Montserrat"`;
+  ctx.fillText(textArtist, cx, headerBaseY - pitch(size) / 2);
+  ctx.fillStyle = cfg.colSlideTitle;
+  ctx.font = `600 ${size}px "Montserrat"`;
+  ctx.fillText(textTitle, cx, headerBaseY + pitch(size) / 2);
+}
+
 export function drawSlide(canvas, cfg, assets, slide, format, isReelCoverForGrid = false, renderScale = 2, hideLogo = false) {
   const tall = isTallFormat(format);
   const H = tall || isReelCoverForGrid ? 1920 : 1350;
@@ -635,7 +679,13 @@ export function drawSlide(canvas, cfg, assets, slide, format, isReelCoverForGrid
   const offsetY = isReelCoverForGrid ? 285 : 0;
   const margin = 50;
 
-  if (cfg.postMode === 'album') {
+  if (cfg.postMode === 'album' && cfg.slideHeaderLayout === 'stacked' && (cfg.albumArtist || '').trim() && (cfg.albumTitle || '').trim()) {
+    drawStackedHeader(ctx, cfg, assets, {
+      headerBaseY: isReelCoverForGrid ? 130 + offsetY : (tall ? 320 : 130),
+      imgTop: isReelCoverForGrid ? 210 + offsetY : (tall ? 420 : 210),
+      offsetY,
+    });
+  } else if (cfg.postMode === 'album') {
     const headerBaseY = isReelCoverForGrid ? 130 + offsetY : (tall ? 320 : 130);
     const artist = (cfg.albumArtist || '').trim();
     const title = (cfg.albumTitle || '').trim();

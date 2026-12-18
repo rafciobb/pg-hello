@@ -11,7 +11,7 @@ window.__diggujEditorLoaded = true;
 const { VideoPreview, canvasToBlob, downloadBlob, exportCarouselZip, exportVideoZip, safeFilename } = E;
 
 /** Wersja plików panelu – przy niepełnej aktualizacji przez FTP edytor powie, który plik jest stary. */
-const BUILD = 7;
+const BUILD = 8;
 function staleFiles() {
   const html = Number(document.querySelector('meta[name="digguj-build"]')?.content);
   return [['js/render.js', R.BUILD], ['js/export.js', E.BUILD], ['pages/editor.html', html]]
@@ -518,7 +518,9 @@ async function loadPost() {
   setRadio('postMode', post.mode);
   setRadio('postFormat', post.format);
   // Kolejność: wbudowane domyślne → domyślne CTA z ustawień → to, co zapisano w poście
-  writeFields({ ...R.DEFAULTS, ...ctaDefaults, ...data });
+  // Posty zapisane przed wprowadzeniem układu „jedno pod drugim” zostają w jednej linii (jak zostały opublikowane)
+  const legacy = Object.keys(data).length && data.slideHeaderLayout === undefined ? { slideHeaderLayout: 'inline' } : {};
+  writeFields({ ...R.DEFAULTS, ...ctaDefaults, ...legacy, ...data });
   $('postTitle').value = data.customTitle || '';
   $('postStatus').value = post.status;
   $('scheduledAt').value = toLocalInput(post.scheduledAt);
