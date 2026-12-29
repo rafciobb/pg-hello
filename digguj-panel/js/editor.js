@@ -448,8 +448,52 @@ async function uploadImage(file, zone) {
   }
 }
 
+// ── Pomocnicza siatka przy obracaniu (tylko nad podglądem – nie trafia do pobieranych plików) ──
+const guide = { timer: null, held: false };
+
+/** Pokazuje siatkę nad zdjęciem slajdu; bez `held` znika sama chwilę po ostatniej zmianie. */
+function showRotateGuide(slideIndex) {
+  const mode = getRadio('postMode');
+  const canvas = previewCanvases().find((_, ci) => R.slideIndexForCanvas(mode, slides, ci) === slideIndex);
+  document.querySelectorAll('.rotate-guide').forEach((g) => { if (g.parentElement !== canvas?.parentElement) g.remove(); });
+  if (!canvas) return;
+  let el = canvas.parentElement.querySelector('.rotate-guide');
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'rotate-guide';
+    el.innerHTML = '<i class="gl h t1"></i><i class="gl h t2"></i><i class="gl v t1"></i><i class="gl v t2"></i><i class="gl h mid"></i>';
+    canvas.parentElement.appendChild(el);
+  }
+  const k = canvas.clientWidth / R.W;
+  const f = R.slidePhotoFrame(getRadio('postFormat'));
+  Object.assign(el.style, {
+    left: `${canvas.offsetLeft + canvas.clientLeft + f.x * k}px`, top: `${canvas.offsetTop + canvas.clientTop + f.y * k}px`,
+    width: `${f.w * k}px`, height: `${f.h * k}px`,
+  });
+  clearTimeout(guide.timer);
+  if (guide.held === false) guide.timer = setTimeout(hideRotateGuide, 1500);
+}
+
+function hideRotateGuide() {
+  clearTimeout(guide.timer);
+  document.querySelectorAll('.rotate-guide').forEach((g) => g.remove());
+}
+
 function bindSlideEvents() {
   const list = $('slidesList');
+  // Siatka widoczna przez cały czas trzymania suwaka „Obrót”
+  list.addEventListener('pointerdown', (e) => {
+    const r = e.target.dataset?.slideRotate;
+    if (r === undefined || !slides[Number(r)]?.imgObj) return;
+    guide.held = Number(r);
+    showRotateGuide(guide.held);
+  });
+  document.addEventListener('pointerup', () => {
+    if (guide.held === false) return;
+    const i = guide.held;
+    guide.held = false;
+    showRotateGuide(i);
+  });
   list.addEventListener('input', (e) => {
     const z = e.target.dataset.slideZoom;
     if (z !== undefined) {
@@ -465,6 +509,7 @@ function bindSlideEvents() {
       if (slide.imgObj) setSlideRotation(slide, rotationParts(slide.rotation || 0).quarter * 90 + Number(e.target.value));
       syncZoomInput(Number(r));
       slidesChanged({ inputs: false });
+      if (slide.imgObj) showRotateGuide(Number(r));
       return;
     }
     const i = e.target.dataset.slideText;
@@ -508,6 +553,7 @@ function bindSlideEvents() {
       setSlideRotation(slides[i], (slides[i].rotation || 0) + 90);
       syncZoomInput(i);
       slidesChanged({ inputs: false });
+      showRotateGuide(i);
       return;
     } else return;
     slidesChanged();
