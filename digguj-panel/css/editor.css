@@ -50,6 +50,12 @@ textarea.tall { min-height: 140px; }
 .thumb-img { width: 100%; height: 80px; object-fit: cover; margin-top: 8px; border: 1px solid var(--border); }
 .link-btn { background: none; border: none; color: var(--muted); font-size: 11px; cursor: pointer; padding: 2px 0 8px; text-align: left; }
 .link-btn:hover { color: var(--danger); }
+.zoom-row { margin: 2px 0 10px; }
+.zoom-row label { margin-bottom: 4px; }
+.zoom-controls { display: flex; align-items: center; gap: 10px; }
+.zoom-controls input { flex: 1; }
+.zoom-controls .link-btn { padding: 0; white-space: nowrap; }
+.zoom-controls .link-btn:hover { color: var(--accent); }
 
 .slide-box { border: 1px solid var(--border); background: var(--bg); border-radius: var(--radius); padding: 12px; margin-bottom: 12px; }
 .slide-header { font-family: 'Montserrat', sans-serif; font-weight: 800; font-size: 14px; color: var(--muted); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }

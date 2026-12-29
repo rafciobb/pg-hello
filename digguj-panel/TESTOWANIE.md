@@ -50,7 +50,8 @@ Pierwsze uruchomienie trwa kilka minut (pobieranie obrazów). Gdy w terminalu po
 ### Edytor – album (karuzela 4:5)
 - [ ] Wgranie zdjęcia głównego, uzupełnienie artysty / tytułu / roku / wytwórni
 - [ ] Dodanie kilku slajdów ze zdjęciami i tekstem, zmiana kolejności ↑ ↓, usunięcie zdjęcia ze slajdu
-- [ ] Przeciąganie zdjęcia na podglądzie (kadrowanie)
+- [ ] Przeciąganie zdjęcia na podglądzie (przesuwanie kadru)
+- [ ] Kadrowanie: suwak „Przybliżenie” przy slajdzie, Ctrl + kółko / gest szczypania nad zdjęciem, przeciąganie w obu osiach po przybliżeniu, „↺ dopasuj”; kadr zostaje po odświeżeniu
 - [ ] Suwaki blur / przyciemnienie / rozmiary / kolory
 - [ ] Układ wykonawcy i tytułu na slajdach: „Jedno pod drugim” (domyślnie w nowych postach) / „W jednej linii”; stare posty otwierają się w jednej linii
 - [ ] Kliknięcie slajdu → powiększenie, strzałki ← → przełączają, Esc zamyka

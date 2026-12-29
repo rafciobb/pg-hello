@@ -2,10 +2,10 @@
 // Funkcje NIE czytają niczego z DOM – dostają:
 //   cfg    – ustawienia posta (te same klucze co pola formularza, patrz DEFAULTS),
 //   assets – { coverImg, logoImg, diggujImg } (obiekty Image albo null),
-//   slide  – { text, imgObj, panX, panY }.
+//   slide  – { text, imgObj, panX, panY, zoom }.
 
 /** Wersja plików panelu (musi się zgadzać z js/editor.js, js/export.js i pages/editor.html). */
-export const BUILD = 8;
+export const BUILD = 9;
 
 export const W = 1080;
 
@@ -111,15 +111,23 @@ function prepareCanvas(canvas, H, scale) {
   return ctx;
 }
 
-export function drawImageProp(ctx, img, x, y, w, h, panX = 0, panY = 0) {
+/** Rozmiar zdjęcia wypełniającego ramkę w×h (bez pustych pól) przy danym przybliżeniu. */
+function coverSize(img, w, h, zoom = 1) {
   const imgRatio = img.width / img.height;
-  const boxRatio = w / h;
-  let renderW, renderH, offsetX = 0, offsetY = 0;
-  if (imgRatio > boxRatio) {
-    renderH = h; renderW = h * imgRatio; offsetX = (w - renderW) / 2 + panX;
-  } else {
-    renderW = w; renderH = w / imgRatio; offsetY = (h - renderH) / 2 + panY;
-  }
+  const size = imgRatio > w / h ? { w: h * imgRatio, h } : { w, h: w / imgRatio };
+  return { w: size.w * zoom, h: size.h * zoom };
+}
+
+/**
+ * Zdjęcie wypełniające ramkę. panX/panY – przesunięcie kadru (px 1080p), zoom – przybliżenie
+ * (1 = całe zdjęcie dopasowane do ramki). Przesunięcie jest ograniczane, żeby nie było pustych pól.
+ */
+export function drawImageProp(ctx, img, x, y, w, h, panX = 0, panY = 0, zoom = 1) {
+  const { w: renderW, h: renderH } = coverSize(img, w, h, zoom);
+  const limX = (renderW - w) / 2;
+  const limY = (renderH - h) / 2;
+  const offsetX = (w - renderW) / 2 + Math.max(-limX, Math.min(limX, panX));
+  const offsetY = (h - renderH) / 2 + Math.max(-limY, Math.min(limY, panY));
   ctx.save();
   ctx.beginPath();
   ctx.rect(x + 0.5, y + 0.5, w - 1, h - 1);
@@ -128,13 +136,19 @@ export function drawImageProp(ctx, img, x, y, w, h, panX = 0, panY = 0) {
   ctx.restore();
 }
 
-/** Maksymalne przesunięcie kadru zdjęcia w ramce 980×640 (w pikselach 1080p). */
-export function maxPan(img) {
+/** Maksymalne przesunięcie kadru zdjęcia w ramce 980×640 (w pikselach 1080p) przy danym przybliżeniu. */
+export function maxPan(img, zoom = 1) {
   const boxW = W - 100, boxH = 640;
-  const imgRatio = img.width / img.height;
-  let renderW, renderH;
-  if (imgRatio > boxW / boxH) { renderH = boxH; renderW = boxH * imgRatio; } else { renderW = boxW; renderH = boxW / imgRatio; }
-  return { x: Math.abs(boxW - renderW) / 2, y: Math.abs(boxH - renderH) / 2 };
+  const { w, h } = coverSize(img, boxW, boxH, zoom);
+  return { x: Math.abs(boxW - w) / 2, y: Math.abs(boxH - h) / 2 };
+}
+
+/** Przybliżenie zdjęcia na slajdzie: od 100% (całe zdjęcie w ramce) do 300%. */
+export const SLIDE_ZOOM = { min: 1, max: 3 };
+
+/** Położenie ramki ze zdjęciem na slajdzie (w pikselach 1080p) – do obsługi myszy w edytorze. */
+export function slidePhotoFrame(format) {
+  return { x: 50, y: isTallFormat(format) ? 420 : 210, w: W - 100, h: 640 };
 }
 
 export function getLines(ctx, text, maxW) {
@@ -759,7 +773,7 @@ export function drawSlide(canvas, cfg, assets, slide, format, isReelCoverForGrid
     ctx.fillStyle = '#000000';
     ctx.fillRect(margin, imgY, imgW, imgH);
     ctx.restore();
-    drawImageProp(ctx, slide.imgObj, margin, imgY, imgW, imgH, slide.panX || 0, slide.panY || 0);
+    drawImageProp(ctx, slide.imgObj, margin, imgY, imgW, imgH, slide.panX || 0, slide.panY || 0, slide.zoom || 1);
     ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1;
     ctx.strokeRect(margin, imgY, imgW, imgH);
   }

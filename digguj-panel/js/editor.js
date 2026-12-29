@@ -11,7 +11,7 @@ window.__diggujEditorLoaded = true;
 const { VideoPreview, canvasToBlob, downloadBlob, exportCarouselZip, exportVideoZip, safeFilename } = E;
 
 /** Wersja plików panelu – przy niepełnej aktualizacji przez FTP edytor powie, który plik jest stary. */
-const BUILD = 8;
+const BUILD = 9;
 function staleFiles() {
   const html = Number(document.querySelector('meta[name="digguj-build"]')?.content);
   return [['js/render.js', R.BUILD], ['js/export.js', E.BUILD], ['pages/editor.html', html]]
@@ -28,7 +28,7 @@ const postId = Number(new URLSearchParams(location.search).get('id'));
 
 const assets = { coverImg: null, logoImg: null, diggujImg: null };
 let coverMediaId = null;
-/** @type {{text: string, mediaId: string|null, panX: number, panY: number, imgObj: HTMLImageElement|null}[]} */
+/** @type {{text: string, mediaId: string|null, panX: number, panY: number, zoom: number, imgObj: HTMLImageElement|null}[]} */
 let slides = [];
 let version = 0;
 /** Domyślne teksty CTA zapisane na serwerze (nadpisują wbudowane R.DEFAULTS). */
@@ -46,8 +46,11 @@ const setRadio = (name, value) => {
   if (el) el.checked = true;
 };
 const mediaUrl = (id) => (id ? `media/${id}` : null);
-const emptySlide = () => ({ text: '', mediaId: null, panX: 0, panY: 0, imgObj: null });
+const emptySlide = () => ({ text: '', mediaId: null, panX: 0, panY: 0, zoom: 1, imgObj: null });
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+/** Kadr zaokrąglany tak samo w pamięci i w zapisie – po odświeżeniu wygląda identycznie. */
+const roundPan = (v) => Math.round(v * 10) / 10;
+const roundZoom = (v) => Math.round(v * 1000) / 1000;
 
 function loadImage(src) {
   return new Promise((resolve) => {
@@ -196,11 +199,31 @@ function attachCanvasInteractions(canvas, canvasIndex) {
     hasDragged = true;
     canvas.classList.add('grabbing');
     const k = R.W / canvas.clientWidth;
-    const lim = R.maxPan(drag.slide.imgObj);
-    drag.slide.panX = clamp(drag.panX + dx * k, -lim.x, lim.x);
-    drag.slide.panY = clamp(drag.panY + dy * k, -lim.y, lim.y);
+    const lim = R.maxPan(drag.slide.imgObj, drag.slide.zoom || 1);
+    drag.slide.panX = roundPan(clamp(drag.panX + dx * k, -lim.x, lim.x));
+    drag.slide.panY = roundPan(clamp(drag.panY + dy * k, -lim.y, lim.y));
     scheduleRender();
   });
+  // Ctrl + kółko myszy albo gest szczypania na touchpadzie = przybliżenie w miejscu kursora.
+  // Zwykłe przewijanie kółkiem dalej przewija stronę.
+  canvas.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    const idx = R.slideIndexForCanvas(getRadio('postMode'), slides, canvasIndex);
+    if (idx === -1 || !slides[idx].imgObj) return;
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const k = R.W / rect.width;
+    const frame = R.slidePhotoFrame(getRadio('postFormat'));
+    const anchor = {
+      x: (e.clientX - rect.left) * k - (frame.x + frame.w / 2),
+      y: (e.clientY - rect.top) * k - (frame.y + frame.h / 2),
+    };
+    const slide = slides[idx];
+    setSlideZoom(slide, (slide.zoom || 1) * Math.exp(-clamp(e.deltaY, -100, 100) * 0.0015), anchor);
+    syncZoomInput(idx);
+    scheduleRender();
+    markDirty();
+  }, { passive: false });
   const end = () => {
     if (drag && hasDragged) markDirty();
     drag = null;
@@ -209,6 +232,27 @@ function attachCanvasInteractions(canvas, canvasIndex) {
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
   canvas.addEventListener('click', () => { if (!hasDragged) openSlideModal(canvasIndex); });
+}
+
+/**
+ * Przybliżenie zdjęcia slajdu (kadrowanie). anchor – punkt ramki (px 1080p, względem jej środka),
+ * który zostaje w miejscu, np. pod kursorem; domyślnie środek ramki.
+ */
+function setSlideZoom(slide, zoom, anchor = { x: 0, y: 0 }) {
+  const z = roundZoom(clamp(zoom, R.SLIDE_ZOOM.min, R.SLIDE_ZOOM.max));
+  const k = z / (slide.zoom || 1);
+  const lim = R.maxPan(slide.imgObj, z);
+  slide.panX = roundPan(clamp(anchor.x - (anchor.x - (slide.panX || 0)) * k, -lim.x, lim.x));
+  slide.panY = roundPan(clamp(anchor.y - (anchor.y - (slide.panY || 0)) * k, -lim.y, lim.y));
+  slide.zoom = z;
+}
+
+/** Suwak „Przybliżenie” w panelu po zmianie z podglądu (bez przebudowy pól – nie gubi fokusu). */
+function syncZoomInput(i) {
+  const input = $('slidesList').querySelector(`[data-slide-zoom="${i}"]`);
+  if (!input) return;
+  input.value = Math.round((slides[i].zoom || 1) * 100);
+  input.closest('.zoom-row').querySelector('.rval').textContent = `${input.value}%`;
 }
 
 function updateRecommendedHint() {
@@ -286,6 +330,13 @@ function renderSlideInputs() {
         <img class="thumb-img" alt="" hidden>
       </div>
       <button class="link-btn" type="button" data-action="clear-img" data-index="${i}" hidden>✕ usuń zdjęcie</button>
+      <div class="zoom-row" hidden>
+        <label>Przybliżenie (kadrowanie) <span class="rval">100%</span></label>
+        <div class="zoom-controls">
+          <input type="range" min="${R.SLIDE_ZOOM.min * 100}" max="${R.SLIDE_ZOOM.max * 100}" step="1" value="100" data-slide-zoom="${i}">
+          <button class="link-btn" type="button" data-action="reset-crop" data-index="${i}" title="Całe zdjęcie w ramce, wyśrodkowane">↺ dopasuj</button>
+        </div>
+      </div>
       <textarea data-slide-text="${i}" placeholder="Wpisz tekst dla tego slajdu..."></textarea>`;
     box.querySelector('textarea').value = slide.text;
     if (slide.imgObj) {
@@ -293,6 +344,10 @@ function renderSlideInputs() {
       thumb.src = slide.imgObj.src;
       thumb.hidden = false;
       box.querySelector('[data-action="clear-img"]').hidden = false;
+      box.querySelector('.zoom-row').hidden = false;
+      const zoomInput = box.querySelector('[data-slide-zoom]');
+      zoomInput.value = Math.round((slide.zoom || 1) * 100);
+      box.querySelector('.zoom-row .rval').textContent = `${zoomInput.value}%`;
     }
     list.appendChild(box);
   });
@@ -306,8 +361,9 @@ function slidesChanged({ inputs = true } = {}) {
   markDirty();
 }
 
-const UPLOAD_MAX_EDGE = 2600; // slajdy renderują się w 2160 px, więc większe zdjęcia nic nie wnoszą
-const UPLOAD_SOFT_LIMIT = 3 * 1024 * 1024;
+// Slajdy renderują się w 2160 px; zapas do 4000 px, żeby przybliżony kadr (kadrowanie) był ostry
+const UPLOAD_MAX_EDGE = 4000;
+const UPLOAD_SOFT_LIMIT = 5 * 1024 * 1024;
 
 /** Duże zdjęcia zmniejszamy w przeglądarce przed wysłaniem (szybszy upload, mieści się w limitach hostingu). */
 async function prepareUpload(file) {
@@ -353,6 +409,14 @@ async function uploadImage(file, zone) {
 function bindSlideEvents() {
   const list = $('slidesList');
   list.addEventListener('input', (e) => {
+    const z = e.target.dataset.slideZoom;
+    if (z !== undefined) {
+      const slide = slides[Number(z)];
+      if (slide.imgObj) setSlideZoom(slide, Number(e.target.value) / 100);
+      syncZoomInput(Number(z));
+      slidesChanged({ inputs: false });
+      return;
+    }
     const i = e.target.dataset.slideText;
     if (i === undefined) return;
     slides[Number(i)].text = e.target.value;
@@ -366,7 +430,7 @@ function bindSlideEvents() {
     const slide = slides[Number(i)];
     try {
       const { id, img } = await uploadImage(file, e.target.closest('.upload-zone'));
-      Object.assign(slide, { mediaId: id, imgObj: img, panX: 0, panY: 0 });
+      Object.assign(slide, { mediaId: id, imgObj: img, panX: 0, panY: 0, zoom: 1 });
       slidesChanged();
     } catch (err) {
       toast(err.message, 'error');
@@ -386,7 +450,9 @@ function bindSlideEvents() {
     } else if (action === 'down' && i < slides.length - 1) {
       [slides[i + 1], slides[i]] = [slides[i], slides[i + 1]];
     } else if (action === 'clear-img') {
-      Object.assign(slides[i], { mediaId: null, imgObj: null, panX: 0, panY: 0 });
+      Object.assign(slides[i], { mediaId: null, imgObj: null, panX: 0, panY: 0, zoom: 1 });
+    } else if (action === 'reset-crop') {
+      Object.assign(slides[i], { panX: 0, panY: 0, zoom: 1 });
     } else return;
     slidesChanged();
   });
@@ -440,7 +506,8 @@ function buildPayload() {
   data.customTitle = $('postTitle').value.trim();
   data.coverMediaId = coverMediaId;
   data.slides = slides.map((s) => ({
-    text: s.text, mediaId: s.mediaId || null, panX: Math.round(s.panX || 0), panY: Math.round(s.panY || 0),
+    text: s.text, mediaId: s.mediaId || null, panX: roundPan(s.panX || 0), panY: roundPan(s.panY || 0),
+    zoom: roundZoom(s.zoom || 1),
   }));
   return {
     version,
@@ -536,7 +603,8 @@ async function loadPost() {
   ]);
   assets.coverImg = cover;
   slides = savedSlides.map((s, i) => ({
-    text: s.text || '', mediaId: s.mediaId || null, panX: Number(s.panX) || 0, panY: Number(s.panY) || 0, imgObj: images[i],
+    text: s.text || '', mediaId: s.mediaId || null, panX: Number(s.panX) || 0, panY: Number(s.panY) || 0,
+    zoom: clamp(Number(s.zoom) || 1, R.SLIDE_ZOOM.min, R.SLIDE_ZOOM.max), imgObj: images[i],
   }));
   if (!slides.length && post.mode !== 'calendar') slides.push(emptySlide());
   return post;
