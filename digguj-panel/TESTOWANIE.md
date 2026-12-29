@@ -51,7 +51,7 @@ Pierwsze uruchomienie trwa kilka minut (pobieranie obrazów). Gdy w terminalu po
 - [ ] Wgranie zdjęcia głównego, uzupełnienie artysty / tytułu / roku / wytwórni
 - [ ] Dodanie kilku slajdów ze zdjęciami i tekstem, zmiana kolejności ↑ ↓, usunięcie zdjęcia ze slajdu
 - [ ] Przeciąganie zdjęcia na podglądzie (przesuwanie kadru)
-- [ ] Kadrowanie: suwak „Przybliżenie” przy slajdzie, Ctrl + kółko / gest szczypania nad zdjęciem, przeciąganie w obu osiach po przybliżeniu, „↺ dopasuj”; kadr zostaje po odświeżeniu
+- [ ] Kadrowanie: suwak „Przybliżenie” przy slajdzie, Ctrl + kółko / gest szczypania nad zdjęciem, przeciąganie w obu osiach po przybliżeniu, suwak „Obrót” (−45°…45°) i „↻ 90°” – w rogach ramki nigdy nie ma pustych pól; „↺ dopasuj”; kadr zostaje po odświeżeniu
 - [ ] Suwaki blur / przyciemnienie / rozmiary / kolory
 - [ ] Układ wykonawcy i tytułu na slajdach: „Jedno pod drugim” (domyślnie w nowych postach) / „W jednej linii”; stare posty otwierają się w jednej linii
 - [ ] Kliknięcie slajdu → powiększenie, strzałki ← → przełączają, Esc zamyka

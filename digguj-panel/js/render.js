@@ -2,10 +2,10 @@
 // Funkcje NIE czytają niczego z DOM – dostają:
 //   cfg    – ustawienia posta (te same klucze co pola formularza, patrz DEFAULTS),
 //   assets – { coverImg, logoImg, diggujImg } (obiekty Image albo null),
-//   slide  – { text, imgObj, panX, panY, zoom }.
+//   slide  – { text, imgObj, panX, panY, zoom, rotation }.
 
 /** Wersja plików panelu (musi się zgadzać z js/editor.js, js/export.js i pages/editor.html). */
-export const BUILD = 9;
+export const BUILD = 10;
 
 export const W = 1080;
 
@@ -119,10 +119,55 @@ function coverSize(img, w, h, zoom = 1) {
 }
 
 /**
- * Zdjęcie wypełniające ramkę. panX/panY – przesunięcie kadru (px 1080p), zoom – przybliżenie
- * (1 = całe zdjęcie dopasowane do ramki). Przesunięcie jest ograniczane, żeby nie było pustych pól.
+ * Geometria zdjęcia obróconego o `rotation` stopni w ramce w×h: skala, przy której ramka jest
+ * w całości wypełniona (bez pustych rogów), razy `zoom`, oraz zakres przesunięcia w osiach zdjęcia.
  */
-export function drawImageProp(ctx, img, x, y, w, h, panX = 0, panY = 0, zoom = 1) {
+function rotatedFit(img, w, h, zoom, rotation) {
+  const rad = (rotation * Math.PI) / 180;
+  const quarter = Math.round(rotation / 90);
+  const fine = rad - (quarter * Math.PI) / 2; // obrót „dokładny”, −45°…45°
+  const odd = Math.abs(quarter) % 2 === 1;   // obrót o 90°/270° zamienia boki zdjęcia
+  const iw = odd ? img.height : img.width;
+  const ih = odd ? img.width : img.height;
+  const c = Math.abs(Math.cos(fine));
+  const sn = Math.abs(Math.sin(fine));
+  const ex = (w * c + h * sn) / 2; // połowa ramki widziana w osiach zdjęcia
+  const ey = (w * sn + h * c) / 2;
+  const scale = Math.max((2 * ex) / iw, (2 * ey) / ih) * zoom;
+  return { rad, fine, scale, limX: (iw * scale) / 2 - ex, limY: (ih * scale) / 2 - ey };
+}
+
+/** Przesunięcie ograniczone tak, żeby (obrócone, przybliżone) zdjęcie zawsze wypełniało ramkę w×h. */
+export function clampPhotoPan(img, w, h, panX, panY, zoom = 1, rotation = 0) {
+  const { fine, limX, limY } = rotatedFit(img, w, h, zoom, rotation);
+  const cos = Math.cos(fine), sin = Math.sin(fine);
+  // w osiach zdjęcia (obrót o −fine), ograniczenie, z powrotem do osi ramki
+  const u = Math.max(-limX, Math.min(limX, panX * cos + panY * sin));
+  const v = Math.max(-limY, Math.min(limY, -panX * sin + panY * cos));
+  return { x: u * cos - v * sin, y: u * sin + v * cos };
+}
+
+/**
+ * Zdjęcie wypełniające ramkę. panX/panY – przesunięcie kadru (px 1080p), zoom – przybliżenie
+ * (1 = całe zdjęcie dopasowane do ramki), rotation – obrót w stopniach.
+ * Przesunięcie jest ograniczane, żeby nie było pustych pól.
+ */
+export function drawImageProp(ctx, img, x, y, w, h, panX = 0, panY = 0, zoom = 1, rotation = 0) {
+  if (rotation) {
+    const { rad, scale } = rotatedFit(img, w, h, zoom, rotation);
+    const pan = clampPhotoPan(img, w, h, panX, panY, zoom, rotation);
+    const dw = img.width * scale;
+    const dh = img.height * scale;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x + 0.5, y + 0.5, w - 1, h - 1);
+    ctx.clip();
+    ctx.translate(x + w / 2 + pan.x, y + h / 2 + pan.y);
+    ctx.rotate(rad);
+    ctx.drawImage(img, -dw / 2 - 1, -dh / 2 - 1, dw + 2, dh + 2);
+    ctx.restore();
+    return;
+  }
   const { w: renderW, h: renderH } = coverSize(img, w, h, zoom);
   const limX = (renderW - w) / 2;
   const limY = (renderH - h) / 2;
@@ -136,11 +181,14 @@ export function drawImageProp(ctx, img, x, y, w, h, panX = 0, panY = 0, zoom = 1
   ctx.restore();
 }
 
-/** Maksymalne przesunięcie kadru zdjęcia w ramce 980×640 (w pikselach 1080p) przy danym przybliżeniu. */
-export function maxPan(img, zoom = 1) {
-  const boxW = W - 100, boxH = 640;
-  const { w, h } = coverSize(img, boxW, boxH, zoom);
-  return { x: Math.abs(boxW - w) / 2, y: Math.abs(boxH - h) / 2 };
+/** Kadr zdjęcia slajdu (ramka 980×640) ograniczony tak, żeby ramka była zawsze wypełniona. */
+export function clampSlidePan(img, panX, panY, zoom = 1, rotation = 0) {
+  return clampPhotoPan(img, W - 100, 640, panX, panY, zoom, rotation);
+}
+
+/** Skala zdjęcia slajdu przy danym przybliżeniu i obrocie (do obracania wokół środka ramki). */
+export function slidePhotoScale(img, zoom = 1, rotation = 0) {
+  return rotatedFit(img, W - 100, 640, zoom, rotation).scale;
 }
 
 /** Przybliżenie zdjęcia na slajdzie: od 100% (całe zdjęcie w ramce) do 300%. */
@@ -773,7 +821,7 @@ export function drawSlide(canvas, cfg, assets, slide, format, isReelCoverForGrid
     ctx.fillStyle = '#000000';
     ctx.fillRect(margin, imgY, imgW, imgH);
     ctx.restore();
-    drawImageProp(ctx, slide.imgObj, margin, imgY, imgW, imgH, slide.panX || 0, slide.panY || 0, slide.zoom || 1);
+    drawImageProp(ctx, slide.imgObj, margin, imgY, imgW, imgH, slide.panX || 0, slide.panY || 0, slide.zoom || 1, slide.rotation || 0);
     ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1;
     ctx.strokeRect(margin, imgY, imgW, imgH);
   }
