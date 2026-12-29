@@ -925,7 +925,7 @@ function ctaBlock(ctx, cfg, o) {
   if (T.title) {
     ctx.font = `900 ${o.titleSize}px "Montserrat"`;
     const lh = Math.round(o.titleSize * 1.04);
-    getLines(ctx, T.title, o.maxW).forEach((line) => { if (o.draw) { ctx.fillStyle = '#ffffff'; ctx.fillText(line, W / 2, y); } y += lh; });
+    getReadableLines(ctx, T.title, o.maxW).forEach((line) => { if (o.draw) { ctx.fillStyle = '#ffffff'; ctx.fillText(line, W / 2, y); } y += lh; });
     y += o.divider ? 28 : 26;
   }
   if (o.divider) {
@@ -935,7 +935,7 @@ function ctaBlock(ctx, cfg, o) {
   if (T.body) {
     ctx.font = `500 ${o.bodySize}px "DM Sans"`;
     const lh = Math.round(o.bodySize * 1.42);
-    getLines(ctx, T.body, o.maxW - (o.shadow ? 80 : 0)).forEach((line) => {
+    getReadableLines(ctx, T.body, o.maxW - (o.shadow ? 80 : 0)).forEach((line) => {
       if (o.draw) { ctx.fillStyle = o.shadow ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.82)'; ctx.fillText(line, W / 2, y); }
       y += lh;
     });
@@ -974,7 +974,7 @@ function fitCtaBlock(ctx, cfg, o) {
     const opts = { ...o, titleSize, bodySize, draw: false, y: 0 };
     const height = ctaBlock(ctx, cfg, opts);
     ctx.font = `900 ${titleSize}px "Montserrat"`;
-    const titleLines = getLines(ctx, ctaTexts(cfg).title, o.maxW).length;
+    const titleLines = getReadableLines(ctx, ctaTexts(cfg).title, o.maxW).length;
     if ((height <= o.maxH && titleLines <= 3) || titleSize <= 52) return { ...opts, height };
     titleSize -= 4;
     if (bodySize > 26) bodySize -= 1;
